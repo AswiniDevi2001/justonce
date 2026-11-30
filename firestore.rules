@@ -1,0 +1,315 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidOccasion(val) {
+      return val in ['Wedding', 'Formals', 'Travel', 'Party', 'Photoshoot & Content Creation', 'Fitness & Sports'];
+    }
+
+    function isValidMode(val) {
+      return val in ['rent', 'borrow', 'secondhand', 'new'];
+    }
+
+    function isValidCondition(val) {
+      return val in ['Brand New', 'Like New', 'Gently Used', 'Studio Grade'];
+    }
+
+    function isValidAvailability(val) {
+      return val in ['available', 'paused', 'booked'];
+    }
+
+    function isValidRequestStatus(val) {
+      return val in ['pending', 'accepted', 'declined', 'cancelled', 'returned', 'completed'];
+    }
+
+    function isValidImageUrl(val) {
+      return val is string
+        && val.size() <= 500
+        && (val == '' || val.matches('^/src/assets/.*') || val.matches('^https://.*'));
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'city', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'city', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'neighborhood', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'neighborhood', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 24
+        && data.neighborhood is string && data.neighborhood.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerName', 'ownerCity', 'title', 'occasion',
+          'description', 'imageUrl', 'modes', 'rentPricePerDay',
+          'borrowDeposit', 'secondhandPrice', 'newPrice', 'retailPrice',
+          'condition', 'availabilityStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'ownerCity', 'title', 'occasion',
+          'description', 'imageUrl', 'modes', 'rentPricePerDay',
+          'borrowDeposit', 'secondhandPrice', 'newPrice', 'retailPrice',
+          'condition', 'availabilityStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.ownerCity is string && data.ownerCity.size() >= 2 && data.ownerCity.size() <= 60
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && isValidOccasion(data.occasion)
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1200
+        && isValidImageUrl(data.imageUrl)
+        && data.modes is list && data.modes.size() >= 1 && data.modes.size() <= 4
+        && data.modes[0] is string
+        && data.modes.hasOnly(['rent', 'borrow', 'secondhand', 'new'])
+        && data.rentPricePerDay is number && data.rentPricePerDay >= 0 && data.rentPricePerDay <= 500000
+        && data.borrowDeposit is number && data.borrowDeposit >= 0 && data.borrowDeposit <= 500000
+        && data.secondhandPrice is number && data.secondhandPrice >= 0 && data.secondhandPrice <= 2000000
+        && data.newPrice is number && data.newPrice >= 0 && data.newPrice <= 2000000
+        && data.retailPrice is number && data.retailPrice >= 0 && data.retailPrice <= 2000000
+        && isValidCondition(data.condition)
+        && isValidAvailability(data.availabilityStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketplaceRequest(data) {
+      return data.keys().hasAll([
+          'listingId', 'listingSource', 'listingTitle', 'occasion',
+          'ownerId', 'ownerName', 'requesterId', 'requesterName',
+          'mode', 'startDate', 'endDate', 'durationDays',
+          'totalAmount', 'depositAmount', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'listingSource', 'listingTitle', 'occasion',
+          'ownerId', 'ownerName', 'requesterId', 'requesterName',
+          'mode', 'startDate', 'endDate', 'durationDays',
+          'totalAmount', 'depositAmount', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && data.listingSource in ['community', 'curated']
+        && data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 100
+        && isValidOccasion(data.occasion)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && isValidId(data.requesterId)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 80
+        && isValidMode(data.mode)
+        && data.startDate is string && data.startDate.size() <= 20
+        && data.endDate is string && data.endDate.size() <= 20
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 90
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2000000
+        && data.depositAmount is number && data.depositAmount >= 0 && data.depositAmount <= 500000
+        && data.note is string && data.note.size() <= 400
+        && isValidRequestStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users public profile + PII-isolated private subcollection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'city', 'photoURL', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && isSignedIn() && request.auth.uid == userId;
+        allow list: if false;
+
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isVerifiedUser()
+          && request.auth.uid == userId
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isVerifiedUser()
+          && request.auth.uid == userId
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'neighborhood', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // Community Listings
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().availabilityStatus == 'available' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+
+      allow list: if existing().availabilityStatus == 'available' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid);
+
+      allow create: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidListing(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidListing(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'occasion', 'description', 'imageUrl', 'modes',
+            'rentPricePerDay', 'borrowDeposit', 'secondhandPrice', 'newPrice',
+            'retailPrice', 'condition', 'availabilityStatus', 'ownerCity',
+            'ownerName', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['availabilityStatus', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(listingId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Marketplace Requests (Rent, Borrow, Second-Hand, New)
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId)
+        && isSignedIn()
+        && (existing().requesterId == request.auth.uid || existing().ownerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (existing().requesterId == request.auth.uid || existing().ownerId == request.auth.uid);
+
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidMarketplaceRequest(incoming())
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().listingSource == 'community'
+            && exists(/databases/$(database)/documents/listings/$(incoming().listingId))
+            && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.ownerId == incoming().ownerId
+            && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.availabilityStatus == 'available'
+          ) ||
+          (
+            incoming().listingSource == 'curated'
+            && incoming().ownerId == 'just-once-studio'
+            && incoming().listingId.matches('^curated_[a-zA-Z0-9_\\-]+$')
+          )
+        );
+
+      allow update: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidMarketplaceRequest(incoming())
+        && existing().status in ['pending', 'accepted']
+        && incoming().listingId == existing().listingId
+        && incoming().listingSource == existing().listingSource
+        && incoming().ownerId == existing().ownerId
+        && incoming().requesterId == existing().requesterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          // Requester cancels pending request
+          (
+            existing().requesterId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+          ) ||
+          // Owner accepts or declines pending request
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status in ['accepted', 'declined']
+          ) ||
+          // Owner marks accepted request returned or completed
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'accepted'
+            && incoming().status in ['returned', 'completed']
+          ) ||
+          // Requester confirms curated studio demo request as cancelled or completed
+          (
+            existing().requesterId == request.auth.uid
+            && existing().listingSource == 'curated'
+            && existing().status == 'pending'
+            && incoming().status in ['cancelled', 'completed']
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Connectivity probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

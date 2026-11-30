@@ -1,0 +1,6 @@
+{
+  "name": "JUST ONCE",
+  "description": "A situation-based marketplace for things you only need temporarily. Rent, borrow, buy second-hand, or buy new across weddings, formals, travel, parties, and photoshoots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
